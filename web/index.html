@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MCP Tunnel Monitor</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #1a1a2e;
+      color: #eee;
+    }
+    h1 {
+      color: #00d9ff;
+      border-bottom: 2px solid #00d9ff;
+      padding-bottom: 10px;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+      flex-wrap: wrap;
+    }
+    input, button {
+      padding: 10px 15px;
+      border-radius: 5px;
+      font-size: 14px;
+    }
+    input {
+      background: #16213e;
+      border: 1px solid #00d9ff;
+      color: #fff;
+      min-width: 300px;
+    }
+    input::placeholder {
+      color: #888;
+    }
+    button {
+      background: #00d9ff;
+      color: #1a1a2e;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover {
+      background: #00b8d9;
+    }
+    button.disconnect {
+      background: #ff4757;
+    }
+    button.disconnect:hover {
+      background: #ff3344;
+    }
+    .status {
+      padding: 10px;
+      border-radius: 5px;
+      margin-bottom: 20px;
+    }
+    .status.connected {
+      background: rgba(0, 255, 127, 0.2);
+      border: 1px solid #00ff7f;
+    }
+    .status.disconnected {
+      background: rgba(255, 71, 87, 0.2);
+      border: 1px solid #ff4757;
+    }
+    .connections {
+      background: #16213e;
+      border-radius: 10px;
+      padding: 20px;
+      min-height: 200px;
+    }
+    .connections h3 {
+      margin-top: 0;
+      color: #00d9ff;
+    }
+    .workspace {
+      margin-bottom: 20px;
+      padding: 15px;
+      background: #1a1a2e;
+      border-radius: 8px;
+      border-left: 4px solid #00d9ff;
+    }
+    .workspace-id {
+      font-weight: bold;
+      color: #00d9ff;
+      margin-bottom: 10px;
+    }
+    .client-info {
+      margin-left: 20px;
+      padding: 5px 0;
+    }
+    .client-info span {
+      color: #888;
+    }
+    pre {
+      background: #0f0f23;
+      padding: 15px;
+      border-radius: 5px;
+      overflow-x: auto;
+      font-size: 12px;
+    }
+    #log {
+      margin-top: 20px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .log-entry {
+      background: #0f0f23;
+      padding: 8px 12px;
+      margin: 5px 0;
+      border-radius: 4px;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .log-entry.error {
+      border-left: 3px solid #ff4757;
+    }
+    .log-entry.info {
+      border-left: 3px solid #00d9ff;
+    }
+    .log-entry.warn {
+      border-left: 3px solid #ffd93d;
+    }
+  </style>
+</head>
+<body>
+  <h1>MCP Tunnel Monitor</h1>
+
+  <div class="controls">
+    <input type="text" id="serverUrl" placeholder="Server URL (wss://ordojs-dev.jd.com/mcp-tunnel/)" value="ws://localhost:8080/mcp-tunnel/">
+    <input type="text" id="workspaceId" placeholder="Workspace ID (optional)">
+    <button id="connectBtn" onclick="connect()">Connect</button>
+    <button id="disconnectBtn" class="disconnect" onclick="disconnect()" disabled>Disconnect</button>
+  </div>
+
+  <div id="status" class="status disconnected">Disconnected</div>
+
+  <div class="connections">
+    <h3>Connections</h3>
+    <div id="connectionsList">No data yet</div>
+  </div>
+
+  <h3>Raw Log</h3>
+  <div id="log"></div>
+
+  <script type="module">
+    import { MonitorClient } from '@web-sdk';
+
+    let cli = null;
+
+    window.connect = function() {
+      const serverUrl = document.getElementById('serverUrl').value;
+      const workspaceId = document.getElementById('workspaceId').value || undefined;
+
+      if (cli) {
+        cli.disconnect();
+      }
+
+      cli = new MonitorClient({ serverUrl, workspaceId });
+
+      cli.onUpdated((params) => {
+        addLog('warn', 'Connections updated!');
+        updateConnections(params);
+      });
+
+      cli.connect();
+      updateStatus('connecting');
+
+      // Override onopen
+      const originalConnect = cli.connect;
+      cli.connect = function() {
+        const ws = cli.ws;
+        if (ws) {
+          ws.onopen = () => {
+            updateStatus('connected');
+            addLog('info', 'Connected to ' + serverUrl);
+            document.getElementById('connectBtn').disabled = true;
+            document.getElementById('disconnectBtn').disabled = false;
+          };
+          ws.onclose = () => {
+            updateStatus('disconnected');
+            addLog('info', 'Disconnected');
+            document.getElementById('connectBtn').disabled = false;
+            document.getElementById('disconnectBtn').disabled = true;
+          };
+          ws.onerror = (e) => {
+            addLog('error', 'WebSocket error');
+          };
+        }
+        originalConnect.call(cli);
+      };
+      cli.connect();
+    };
+
+    window.disconnect = function() {
+      if (cli) {
+        cli.disconnect();
+        cli = null;
+        updateStatus('disconnected');
+        document.getElementById('connectBtn').disabled = false;
+        document.getElementById('disconnectBtn').disabled = true;
+      }
+    };
+
+    function updateStatus(status) {
+      const el = document.getElementById('status');
+      el.className = 'status ' + status;
+      el.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+    }
+
+    function addLog(level, message) {
+      const log = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry ' + level;
+      entry.textContent = '[' + new Date().toLocaleTimeString() + '] ' + message;
+      log.prepend(entry);
+    }
+
+    function updateConnections(params) {
+      const container = document.getElementById('connectionsList');
+
+      if (!params || Object.keys(params).length === 0) {
+        container.innerHTML = '<p>No active connections</p>';
+        return;
+      }
+
+      let html = '';
+      for (const [wsId, data] of Object.entries(params)) {
+        html += `
+          <div class="workspace">
+            <div class="workspace-id">Workspace: ${wsId}</div>
+            ${data.localClient ? `
+              <div class="client-info">
+                <span>Local:</span> ${data.localClient.ip}:${data.localClient.port}
+                <div style="margin-left: 20px; margin-top: 5px;">
+                  <span>MCP Servers:</span> ${Object.keys(data.localClient.mcpServers).join(', ') || 'none'}
+                </div>
+              </div>
+            ` : ''}
+            ${data.remoteClients && data.remoteClients.length > 0 ? `
+              ${data.remoteClients.map(rc => `
+                <div class="client-info">
+                  <span>Remote:</span> ${rc.ip}:${rc.port} → ${rc.targetMcp}
+                </div>
+              `).join('')}
+            ` : ''}
+          </div>
+        `;
+      }
+      container.innerHTML = html;
+    }
+  </script>
+</body>
+</html>

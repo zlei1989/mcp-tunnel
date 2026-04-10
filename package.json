@@ -1,0 +1,56 @@
+{
+  "bin": {
+    "mcp-tunnel": "dist/cli.js"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "4.1.1",
+    "@modelcontextprotocol/client": "2.0.0-alpha.2",
+    "@modelcontextprotocol/node": "2.0.0-alpha.2",
+    "@modelcontextprotocol/server": "2.0.0-alpha.2",
+    "cac": "^7.0.0",
+    "json-schema-typed": "8.0.2",
+    "ws": "^8.20.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-typescript": "^12.3.0",
+    "@types/node": "^25.5.0",
+    "@types/ws": "^8.18.1",
+    "rollup": "^4.60.1",
+    "rollup-plugin-delete": "^3.0.2",
+    "rollup-plugin-dts": "^6.4.0",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.6",
+    "vitest": "^4.1.2"
+  },
+  "exports": {
+    "./sdk": {
+      "import": "./dist/sdk.js",
+      "types": "./dist/sdk.d.ts"
+    },
+    "./web-sdk": {
+      "import": "./dist/web-sdk.js",
+      "types": "./dist/sdk.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "dist/cli.js",
+  "name": "@jdt/mcp-tunnel",
+  "scripts": {
+    "build": "rollup -c rollup.config.js",
+    "dev:local": "tsx src/cli.ts local --server-url ws://localhost:8080/ --workspace-id f2bdc55d --config settings.json",
+    "dev:remote": "tsx src/cli.ts remote --server-url ws://localhost:8080/ --workspace-id f2bdc55d --target-mcp playwright",
+    "dev:server": "tsx src/cli.ts server --port 8080",
+    "dev:web": "vite web --port 3000 --open",
+    "format": "prettier --write src/**/*.ts tests/**/*.ts *.json",
+    "prepare": "pnpm build",
+    "start": "node dist/cli.js server --port 3030",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "type": "module",
+  "types": "dist/sdk.d.ts",
+  "version": "1.0.2"
+}
